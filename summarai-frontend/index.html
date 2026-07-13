@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SummarAI — Document RAG Platform</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Marked.js for Markdown Rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+        code, pre {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Elegant Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #262626;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #404040;
+        }
+        /* Custom Markdown Styling within Chat Bubbles & Summary Panel */
+        .markdown-body p { margin-bottom: 0.85rem; }
+        .markdown-body p:last-child { margin-bottom: 0; }
+        .markdown-body ul, .markdown-body ol { margin-left: 1.25rem; margin-bottom: 0.85rem; list-style-type: disc; }
+        .markdown-body ol { list-style-type: decimal; }
+        .markdown-body li { margin-bottom: 0.35rem; }
+        .markdown-body strong { color: #ffffff; font-weight: 600; }
+        .markdown-body pre { background-color: #0a0a0a; padding: 1rem; border-radius: 0.75rem; margin: 0.85rem 0; overflow-x: auto; border: 1px solid #1f1f23; }
+        .markdown-body code { font-size: 0.85em; background-color: #1a1a1e; padding: 0.2rem 0.4rem; border-radius: 0.25rem; color: #f43f5e; }
+        .markdown-body pre code { background-color: transparent; padding: 0; border-radius: 0; color: #e5e5e5; }
+        .markdown-body h1, .markdown-body h2, .markdown-body h3 { color: #ffffff; font-weight: 700; margin-top: 1.25rem; margin-bottom: 0.5rem; }
+        .markdown-body h1 { font-size: 1.25rem; }
+        .markdown-body h2 { font-size: 1.1rem; }
+        .markdown-body h3 { font-size: 1rem; }
+    </style>
+</head>
+<body class="bg-[#09090b] text-[#fafafa] h-screen flex overflow-hidden antialiased">
+
+    <!-- LEFT SIDEBAR -->
+    <div class="w-80 bg-[#121214] border-r border-[#1f1f23] flex flex-col shrink-0">
+        <!-- Logo Header -->
+        <div class="flex items-center justify-between p-5 border-b border-[#1f1f23]">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600/10 border border-indigo-500/20 flex items-center justify-center">
+                    <i class="fa-solid fa-wand-magic-sparkles text-indigo-400 text-lg"></i>
+                </div>
+                <div>
+                    <span class="font-bold text-sm tracking-wide block">SummarAI</span>
+                    <span class="text-[10px] text-neutral-500 font-medium tracking-wider uppercase">RAG Engine v1.0</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ingestion / Upload Module -->
+        <div class="p-4 border-b border-[#1f1f23]">
+            <div class="bg-[#18181b] p-3.5 rounded-xl border border-[#27272a] hover:border-neutral-700/80 transition duration-200">
+                <label class="block text-[11px] text-neutral-400 font-bold uppercase tracking-wider mb-2.5">Ingest Document</label>
+                <div class="relative flex items-center justify-center border border-dashed border-[#3f3f46] rounded-lg p-4 hover:bg-[#202024] transition duration-200 cursor-pointer group">
+                    <input type="file" id="fileInput" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" onchange="handleFileSelection()"/>
+                    <div class="text-center">
+                        <i class="fa-solid fa-cloud-arrow-up text-neutral-500 group-hover:text-indigo-400 mb-2 transition duration-200 text-xl"></i>
+                        <span id="fileNameLabel" class="block text-xs text-neutral-300 font-medium truncate max-w-[200px]">Choose file...</span>
+                        <span class="text-[10px] text-neutral-500 mt-1 block">Supports plain text (.txt)</span>
+                    </div>
+                </div>
+                <button onclick="uploadFile()" id="uploadBtn" class="mt-3.5 w-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold py-2.5 px-3 rounded-lg transition-all duration-200 shadow-lg shadow-indigo-600/10 cursor-pointer flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-square-plus"></i> Upload & Parse
+                </button>
+                <div id="uploadStatus" class="text-[11px] text-neutral-500 text-center mt-2.5 flex items-center justify-center gap-1.5 font-medium">
+                    <span class="inline-block w-1.5 h-1.5 rounded-full bg-neutral-600"></span> Idle
+                </div>
+            </div>
+        </div>
+
+        <!-- Interactive Session Controls -->
+        <div class="px-4 py-4 border-b border-[#1f1f23]">
+            <button onclick="startNewSession()" class="w-full bg-[#18181b] border border-[#27272a] hover:bg-[#202024] text-neutral-200 hover:text-white text-xs font-semibold py-2.5 px-3 rounded-lg flex items-center justify-center gap-2 transition duration-200 cursor-pointer">
+                <i class="fa-solid fa-plus text-[10px] text-indigo-400"></i> New Conversation
+            </button>
+        </div>
+
+        <!-- Saved Conversations Roll (Expands to occupy the rest of the left sidebar) -->
+        <div class="flex-1 flex flex-col min-h-0 px-4 pt-4">
+            <div class="text-[10px] text-neutral-500 uppercase tracking-wider font-bold mb-2 px-2">Conversations</div>
+            <div id="sessions-list" class="flex-1 space-y-1 overflow-y-auto pr-1 pb-4"></div>
+        </div>
+    </div>
+
+    <!-- MAIN CONTAINER (CHAT + COLLAPSIBLE RIGHT PANEL) -->
+    <div class="flex-1 flex overflow-hidden relative">
+        
+        <!-- CENTER CHAT CONTAINER -->
+        <div class="flex-1 flex flex-col bg-[#09090b] h-full relative">
+            
+            <!-- Header Status Bar -->
+            <div class="h-16 border-b border-[#1f1f23] flex items-center justify-between px-8 bg-[#09090b]/80 backdrop-blur shrink-0">
+                <div class="flex items-center gap-3">
+                    <div class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></div>
+                    <span class="text-xs font-semibold text-neutral-400 tracking-wide uppercase">Local System Engine Active</span>
+                </div>
+                <div class="flex items-center gap-4">
+                    <span class="text-xs text-neutral-400">Model: <strong class="text-indigo-400 font-semibold">Qwen/Llama Local</strong></span>
+                    <button onclick="toggleSummaryPanel()" id="togglePanelBtn" class="bg-[#121214] hover:bg-[#18181b] border border-[#1f1f23] text-neutral-200 hover:text-white text-xs font-semibold py-1.5 px-3 rounded-lg flex items-center gap-2 transition duration-200 cursor-pointer">
+                        <i class="fa-solid fa-file-invoice text-indigo-400"></i> Toggle Summary
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Scrollable Message Board Container -->
+            <div id="chat-container" class="flex-1 overflow-y-auto p-8 space-y-6 max-w-4xl w-full mx-auto flex flex-col justify-start">
+                <!-- Welcome Splash Card -->
+                <div id="welcomeCard" class="m-auto text-center max-w-md py-12 px-6 bg-[#121214]/50 border border-[#1f1f23] rounded-2xl shadow-xl">
+                    <div class="w-14 h-14 bg-indigo-600/10 border border-indigo-500/20 rounded-2xl flex items-center justify-center mx-auto mb-5">
+                        <i class="fa-solid fa-brain text-indigo-400 text-2xl"></i>
+                    </div>
+                    <h2 class="text-lg font-bold text-neutral-200 mb-2">Document RAG Environment</h2>
+                    <p class="text-xs text-neutral-400 leading-relaxed mb-4">Upload raw unstructured .txt files to parse, chunk, and embed them locally. Use this workspace to query information interactively.</p>
+                    <div class="text-[11px] text-neutral-500 flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-database text-indigo-400"></i> pgvector isolated backend storage
+                    </div>
+                </div>
+            </div>
+
+            <!-- Thinking loader element -->
+            <div id="thinkingState" class="hidden max-w-4xl w-full mx-auto px-8 pb-3">
+                <div class="flex items-center gap-3 bg-[#121214]/40 border border-[#1f1f23] px-4 py-3 rounded-xl w-fit">
+                    <div class="flex items-center gap-1">
+                        <span class="w-1.5 h-1.5 bg-indigo-400 rounded-full animate-bounce" style="animation-delay: 0.1s"></span>
+                        <span class="w-1.5 h-1.5 bg-indigo-400 rounded-full animate-bounce" style="animation-delay: 0.2s"></span>
+                        <span class="w-1.5 h-1.5 bg-indigo-400 rounded-full animate-bounce" style="animation-delay: 0.3s"></span>
+                    </div>
+                    <span class="text-xs text-neutral-400 font-medium">Analyzing vector space...</span>
+                </div>
+            </div>
+
+            <!-- Sticky Bottom Chat Input Bar -->
+            <div class="border-t border-[#1f1f23] bg-[#09090b] p-6 shrink-0">
+                <div class="max-w-4xl w-full mx-auto flex gap-3 bg-[#121214] border border-[#1f1f23] rounded-xl p-2 focus-within:border-indigo-500/40 transition duration-300 shadow-2xl">
+                    <input type="text" id="queryInput" placeholder="Ask questions about your uploaded documents..." onkeydown="if(event.key === 'Enter') sendQuery()" class="flex-1 bg-transparent px-4 text-sm text-neutral-100 placeholder-neutral-500 outline-none"/>
+                    <button id="queryBtn" onclick="sendQuery()" class="bg-indigo-600 hover:bg-indigo-500 text-white p-2.5 rounded-lg transition duration-200 shrink-0 cursor-pointer w-10 h-10 flex items-center justify-center shadow-lg shadow-indigo-600/10">
+                        <i class="fa-solid fa-arrow-up text-sm"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- COLLAPSIBLE RIGHT SUMMARY WORKSPACE -->
+        <div id="summaryPanel" class="w-96 bg-[#121214] border-l border-[#1f1f23] h-full flex flex-col shrink-0 transition-all duration-300 transform translate-x-0">
+            <!-- Summary Header -->
+            <div class="h-16 border-b border-[#1f1f23] flex items-center justify-between px-5 bg-[#121214] shrink-0">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-file-invoice text-indigo-400"></i>
+                    <span class="text-xs font-bold uppercase tracking-wider text-neutral-300">Document Insights</span>
+                </div>
+                <button onclick="toggleSummaryPanel()" class="text-neutral-500 hover:text-white transition duration-150 cursor-pointer p-1.5 hover:bg-[#1c1c21] rounded-lg">
+                    <i class="fa-solid fa-xmark text-sm"></i>
+                </button>
+            </div>
+            <!-- Summary Body Content Container -->
+            <div class="flex-1 p-5 overflow-y-auto">
+                <div id="summaryContent" class="text-sm text-neutral-300 leading-relaxed markdown-body">
+                    <div class="text-center py-12">
+                        <i class="fa-solid fa-file-lines text-[#27272a] text-3xl mb-3 block"></i>
+                        <p class="text-xs text-neutral-500 italic">No active document context ingested. Upload a file on the left sidebar to generate comprehensive insights here.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- CLIENT APPLICATION SCRIPTS LAYER -->
+    <script>
+        const BACKEND_URL = "http://127.0.0.1:8000/api/v1";
+        let currentDocumentId = null;
+        let currentSessionId = null; 
+
+        // Toggles the visibility of the Right Summary Workspace
+        function toggleSummaryPanel() {
+            const panel = document.getElementById("summaryPanel");
+            if (panel.classList.contains("translate-x-0")) {
+                panel.classList.remove("translate-x-0");
+                panel.classList.add("hidden");
+                panel.style.width = "0px";
+            } else {
+                panel.classList.remove("hidden");
+                panel.classList.add("translate-x-0");
+                panel.style.width = "384px"; // Equals w-96
+            }
+        }
+
+        // Update the file upload label visually on selection
+        function handleFileSelection() {
+            const fileInput = document.getElementById("fileInput");
+            const label = document.getElementById("fileNameLabel");
+            if (fileInput.files.length > 0) {
+                label.innerText = fileInput.files[0].name;
+                label.classList.remove('text-neutral-300');
+                label.classList.add('text-indigo-400');
+            } else {
+                label.innerText = "Choose file...";
+                label.classList.remove('text-indigo-400');
+                label.classList.add('text-neutral-300');
+            }
+        }
+
+        // Core Layout Builder for Messages (Markdown Aware)
+        function appendMessageLayout(sender, content, iconClass) {
+            const container = document.getElementById("chat-container");
+            if (!container) return;
+
+            const msgDiv = document.createElement("div");
+            msgDiv.className = `flex gap-4 p-5 rounded-2xl max-w-3xl transition-all duration-300 ${
+                sender === 'User' 
+                ? 'ml-auto flex-row-reverse bg-[#121214] border border-[#1f1f23]' 
+                : 'bg-[#121214]/30 border border-[#1f1f23]/40'
+            }`;
+
+            // Parse content with marked if it's AI or System, render safe HTML
+            const parsedContent = (sender === 'User') ? content : marked.parse(content);
+
+            msgDiv.innerHTML = `
+                <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-xs border ${
+                    sender === 'User' 
+                    ? 'text-neutral-400 bg-[#18181b] border-[#27272a]' 
+                    : 'text-indigo-400 bg-indigo-950/20 border-indigo-500/20'
+                }">
+                    <i class="${iconClass}"></i>
+                </div>
+                <div class="flex-1 space-y-1.5 overflow-hidden">
+                    <div class="text-[10px] font-bold tracking-wider text-neutral-500 uppercase">${sender}</div>
+                    <div class="text-sm text-neutral-300 leading-relaxed whitespace-pre-wrap ${sender !== 'User' ? 'markdown-body' : ''}">${parsedContent}</div>
+                </div>
+            `;
+            container.appendChild(msgDiv);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        // Initialize session loading when app boots up
+        document.addEventListener("DOMContentLoaded", () => {
+            loadSessionsList();
+        });
+
+        // --- Ingestion Handler ---
+        async function uploadFile() {
+            const fileInput = document.getElementById("fileInput"); 
+            const status = document.getElementById("uploadStatus"); 
+            const summaryContent = document.getElementById("summaryContent"); 
+            const uploadBtn = document.getElementById("uploadBtn");
+            
+            if (!fileInput.files.length) return;
+            
+            const formData = new FormData();
+            formData.append("file", fileInput.files[0]);
+            
+            try {
+                uploadBtn.disabled = true;
+                status.innerHTML = `<i class="fa-solid fa-spinner animate-spin text-indigo-400"></i> Parsing...`;
+                const response = await fetch(`${BACKEND_URL}/upload`, { 
+                    method: "POST",
+                    body: formData
+                });
+                
+                if (!response.ok) throw new Error("Upload failed.");
+                
+                const data = await response.json();
+                status.innerHTML = `<span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Ingestion Complete`;
+                
+                currentDocumentId = data.document_id; 
+                
+                // Parse the summary with marked.js and render beautifully inside the split panel
+                summaryContent.innerHTML = data.summary ? marked.parse(data.summary) : "Document processed successfully.";
+                
+                // Ensure right summary panel is open after successful ingestion
+                const panel = document.getElementById("summaryPanel");
+                if (panel.classList.contains("hidden")) {
+                    toggleSummaryPanel();
+                }
+            } catch (err) {
+                status.innerHTML = `<span class="inline-block w-1.5 h-1.5 rounded-full bg-rose-500"></span> Ingestion Failed`;
+                console.error(err);
+            } finally {
+                uploadBtn.disabled = false;
+            }
+        }
+
+        // --- Core Query Loop ---
+        async function sendQuery() {
+            const queryInput = document.getElementById("queryInput"); 
+            const queryBtn = document.getElementById("queryBtn"); 
+            const thinkingState = document.getElementById("thinkingState");
+            const question = queryInput.value.trim();
+            
+            if (!question) return;
+
+            const welcomeCard = document.getElementById('welcomeCard');
+            if (welcomeCard) welcomeCard.remove();
+
+            // Render User Message
+            appendMessageLayout("User", question, "fa-regular fa-user");
+            queryInput.value = "";
+            queryBtn.disabled = true;
+            thinkingState.classList.remove('hidden');
+
+            try {
+                const response = await fetch(`${BACKEND_URL}/query`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ 
+                        question: question,
+                        document_id: currentDocumentId,
+                        session_id: currentSessionId
+                    })
+                });
+
+                if (!response.ok) throw new Error("Could not fetch answer.");
+
+                const data = await response.json();
+                
+                // Update active session ID globally so subsequent requests use the same thread
+                if (data.session_id) {
+                    currentSessionId = data.session_id;
+                    await loadSessionsList(); 
+                }
+
+                // Render AI Response
+                appendMessageLayout("SummarAI", data.answer, "fa-solid fa-wand-magic-sparkles");
+            } catch (err) {
+                appendMessageLayout("System Error", err.message, "fa-solid fa-circle-exclamation text-rose-400");
+            } finally {
+                queryBtn.disabled = false;
+                thinkingState.classList.add('hidden');
+            }
+        }
+
+        // --- Session Archiving Sidebar Helpers ---
+        async function loadSessionsList() {
+            try {
+                const response = await fetch(`${BACKEND_URL}/sessions`);
+                const sessions = await response.json();
+                
+                const sidebarContainer = document.getElementById("sessions-list");
+                if (!sidebarContainer) return;
+                
+                sidebarContainer.innerHTML = "";
+                
+                sessions.forEach(session => {
+                    const sessionItem = document.createElement("div");
+                    sessionItem.className = `group flex items-center justify-between p-2 rounded-lg text-xs transition duration-200 ${
+                        session.id === currentSessionId 
+                        ? 'bg-[#1f1f23] text-white font-semibold border-l-2 border-indigo-500' 
+                        : 'text-neutral-400 hover:bg-[#18181b] hover:text-neutral-200'
+                    }`;
+
+                    // Clickable Title Block
+                    const titleBtn = document.createElement("button");
+                    titleBtn.className = "flex-1 text-left truncate cursor-pointer pr-2";
+                    titleBtn.innerText = session.title;
+                    titleBtn.onclick = () => switchSession(session.id);
+
+                    // Delete Button Hook
+                    const deleteBtn = document.createElement("button");
+                    deleteBtn.className = "text-neutral-600 hover:text-rose-400 opacity-0 group-hover:opacity-100 transition-all duration-150 cursor-pointer px-1";
+                    deleteBtn.innerHTML = `<i class="fa-regular fa-trash-can"></i>`;
+                    deleteBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        deleteSession(session.id);
+                    };
+
+                    sessionItem.appendChild(titleBtn);
+                    sessionItem.appendChild(deleteBtn);
+                    sidebarContainer.appendChild(sessionItem);
+                });
+            } catch (err) {
+                console.error("Failed to load sessions:", err);
+            }
+        }
+
+        async function switchSession(sessionId) {
+            currentSessionId = sessionId;
+            
+            const welcomeCard = document.getElementById('welcomeCard');
+            if (welcomeCard) welcomeCard.remove();
+
+            const chatContainer = document.getElementById("chat-container"); 
+            if (chatContainer) chatContainer.innerHTML = "";
+            
+            try {
+                const response = await fetch(`${BACKEND_URL}/history/${sessionId}`);
+                const messages = await response.json();
+                
+                messages.forEach(msg => {
+                    if (msg.role === "user") {
+                        appendMessageLayout("User", msg.content, "fa-regular fa-user");
+                    } else {
+                        appendMessageLayout("SummarAI", msg.content, "fa-solid fa-wand-magic-sparkles");
+                    }
+                });
+                
+                loadSessionsList(); 
+            } catch (err) {
+                console.error("Failed to fetch session history:", err);
+            }
+        }
+
+        async function deleteSession(sessionId) {
+            try {
+                const response = await fetch(`${BACKEND_URL}/session/${sessionId}`, {
+                    method: "DELETE"
+                });
+                if (!response.ok) throw new Error("Delete failed.");
+                
+                // If the deleted session was the currently active session, clear the screen
+                if (currentSessionId === sessionId) {
+                    startNewSession();
+                } else {
+                    loadSessionsList();
+                }
+            } catch (err) {
+                console.error("Failed to delete session:", err);
+            }
+        }
+
+        function startNewSession() {
+            currentSessionId = null;
+            const chatContainer = document.getElementById("chat-container");
+            if (chatContainer) {
+                chatContainer.innerHTML = `
+                    <div id="welcomeCard" class="m-auto text-center max-w-md py-12 px-6 bg-[#121214]/50 border border-[#1f1f23] rounded-2xl shadow-xl">
+                        <div class="w-14 h-14 bg-indigo-600/10 border border-indigo-500/20 rounded-2xl flex items-center justify-center mx-auto mb-5">
+                            <i class="fa-solid fa-brain text-indigo-400 text-2xl"></i>
+                        </div>
+                        <h2 class="text-lg font-bold text-neutral-200 mb-2">Document RAG Environment</h2>
+                        <p class="text-xs text-neutral-400 leading-relaxed mb-4">Upload raw unstructured .txt files to parse, chunk, and embed them locally. Use this workspace to query information interactively.</p>
+                        <div class="text-[11px] text-neutral-500 flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-database text-indigo-400"></i> pgvector isolated backend storage
+                        </div>
+                    </div>
+                `;
+            }
+            loadSessionsList();
+        }
+    </script>
+</body>
+</html>
